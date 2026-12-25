@@ -1,5 +1,6 @@
--- PROBE V1 — persis yang work, + hook di paling bawah
+-- PROBE V6 — spesifik missile + plot + watch, GUI sama kayak yang work
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player = Players.LocalPlayer
 
 local lines = {}
@@ -10,116 +11,134 @@ local function log(...)
 end
 
 log("========================================")
-log("PROBE START — Nuke A Country")
+log("PROBE V6 — Missile + Plot")
 log("========================================")
 
-log("\n[1] PLAYER INFO")
-log("Name:", player.Name)
-log("DisplayName:", player.DisplayName)
-log("Team:", tostring(player.Team))
+-- ==== 1. CARI PLOT MILIK LO ====
+log("\n[1] PLOT MILIK LO")
+local gameFolder = workspace:FindFirstChild("Game")
+local plots = gameFolder and gameFolder:FindFirstChild("Plots")
+local active = plots and plots:FindFirstChild("ActivePlots")
+local myPlot
 
-local ls = player:FindFirstChild("leaderstats")
-if ls then
-    log("\n[1a] LEADERSTATS")
-    for _, stat in ipairs(ls:GetChildren()) do
-        log(string.format("  %s = %s (%s)", stat.Name, tostring(stat.Value), stat.ClassName))
-    end
-else
-    log("  (no leaderstats)")
-end
-
-log("\n[2] PLAYER ATTRIBUTES")
-local attrs = player:GetAttributes()
-local attrCount = 0
-for k, v in pairs(attrs) do
-    log(string.format("  %s = %s", k, tostring(v)))
-    attrCount = attrCount + 1
-end
-if attrCount == 0 then log("  (no attributes)") end
-
-log("\n[3] REMOTE EVENTS / FUNCTIONS")
-local remoteCount = 0
-for _, obj in ipairs(game:GetDescendants()) do
-    if obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction") then
-        log(string.format("  [%s] %s", obj.ClassName, obj:GetFullName()))
-        remoteCount = remoteCount + 1
-        if remoteCount >= 60 then
-            log("  ... (truncated)")
-            break
+if active then
+    for _, plot in ipairs(active:GetChildren()) do
+        local owner = plot:FindFirstChild("Owner")
+        if owner then
+            log("  " .. plot.Name .. " | Owner=" .. tostring(owner.Value) .. " (" .. owner.ClassName .. ")")
+            if owner.Value == player then
+                myPlot = plot
+                log("  ^^^ INI PLOT LO")
+            end
+        else
+            log("  " .. plot.Name .. " | (no Owner)")
         end
     end
 end
-log(string.format("  Total remotes listed: %d", remoteCount))
 
-log("\n[4] TOP-LEVEL STRUCTURE")
-for _, service in ipairs({
-    game:GetService("ReplicatedStorage"),
-    game:GetService("ServerScriptService"),
-    game:GetService("ServerStorage"),
-    game:GetService("Workspace"),
-}) do
-    log(string.format("  %s:", service.Name))
-    local c = 0
-    for _, child in ipairs(service:GetChildren()) do
-        log(string.format("    - %s (%s)", child.Name, child.ClassName))
-        c = c + 1
-        if c >= 25 then log("    ... (truncated)"); break end
+if myPlot then
+    log("\n[1a] CHILD PLOT LO")
+    for _, child in ipairs(myPlot:GetChildren()) do
+        log("  " .. child.Name .. " (" .. child.ClassName .. ")")
     end
-end
 
-log("\n[5] CANDIDATE TARGET PARTS (workspace)")
-local keywords = {"nuke", "missile", "bomb", "warhead", "cash", "money", "drop", "reward", "coin", "pickup"}
-local found = 0
-local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-for _, obj in ipairs(workspace:GetDescendants()) do
-    if obj:IsA("BasePart") then
-        local n = obj.Name:lower()
-        for _, kw in ipairs(keywords) do
-            if n:find(kw) then
-                local dist = hrp and (obj.Position - hrp.Position).Magnitude or -1
-                log(string.format("  %s | dist=%.1f", obj:GetFullName(), dist))
-                found = found + 1
-                break
+    log("\n[1b] BUILDINGS DI PLOT LO")
+    local buildings = myPlot:FindFirstChild("Buildings")
+    if buildings then
+        for _, b in ipairs(buildings:GetChildren()) do
+            log("  " .. b.Name .. " (" .. b.ClassName .. ")")
+            for k, v in pairs(b:GetAttributes()) do
+                log("    attr " .. k .. "=" .. tostring(v))
             end
         end
-        if found >= 40 then log("  ... (truncated)"); break end
+    else
+        log("  (no Buildings folder)")
     end
 end
-log(string.format("  Total candidate parts listed: %d", found))
 
-log("\n[6] VALUE OBJECTS (money/cash/nuke/missile)")
-local valFound = 0
-for _, obj in ipairs(game:GetDescendants()) do
-    if obj:IsA("IntValue") or obj:IsA("NumberValue") or obj:IsA("StringValue") then
-        local n = obj.Name:lower()
-        if n:find("money") or n:find("cash") or n:find("nuke") 
-           or n:find("missile") or n:find("coin") or n:find("upgrade") then
-            log(string.format("  %s = %s | parent=%s", obj:GetFullName(), tostring(obj.Value), obj.Parent and obj.Parent:GetFullName() or "nil"))
-            valFound = valFound + 1
-            if valFound >= 30 then log("  ... (truncated)"); break end
+-- ==== 2. CARI SEMUA REMOTE MISSILE ====
+log("\n[2] SEMUA REMOTE MISSILE")
+local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
+local Missiles = Remotes and Remotes:FindFirstChild("Missiles")
+
+if Missiles then
+    for _, remote in ipairs(Missiles:GetChildren()) do
+        log("  [" .. remote.ClassName .. "] " .. remote.Name)
+    end
+else
+    log("  (no Remotes.Missiles folder)")
+end
+
+-- ==== 3. HOOK REMOTE MISSILE ====
+log("\n[3] HOOK REMOTE MISSILE (pas di-invoke)")
+if Missiles then
+    for _, remote in ipairs(Missiles:GetChildren()) do
+        if remote:IsA("RemoteFunction") then
+            local old = remote.InvokeServer
+            remote.InvokeServer = function(self, ...)
+                local args = {...}
+                local s = "INVOKE " .. remote.Name
+                for i, a in ipairs(args) do
+                    s = s .. string.format("\n  [%d] %s (%s)", i, tostring(a), typeof(a))
+                    if typeof(a) == "Instance" then
+                        s = s .. " | full=" .. a:GetFullName()
+                    elseif typeof(a) == "Vector3" or typeof(a) == "CFrame" then
+                        s = s .. " | " .. tostring(a)
+                    end
+                end
+                log(s)
+                return old(self, ...)
+            end
+        elseif remote:IsA("RemoteEvent") then
+            local old = remote.FireServer
+            remote.FireServer = function(self, ...)
+                local args = {...}
+                local s = "FIRE " .. remote.Name
+                for i, a in ipairs(args) do
+                    s = s .. string.format("\n  [%d] %s (%s)", i, tostring(a), typeof(a))
+                    if typeof(a) == "Instance" then
+                        s = s .. " | full=" .. a:GetFullName()
+                    elseif typeof(a) == "Vector3" or typeof(a) == "CFrame" then
+                        s = s .. " | " .. tostring(a)
+                    end
+                end
+                log(s)
+                return old(self, ...)
+            end
         end
     end
 end
-log(string.format("  Total value objects listed: %d", valFound))
 
-log("\n[7] SCRIPTS IN GAME")
-local scriptCount = 0
-for _, obj in ipairs(game:GetDescendants()) do
-    if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") then
-        log(string.format("  [%s] %s", obj.ClassName, obj:GetFullName()))
-        scriptCount = scriptCount + 1
-        if scriptCount >= 40 then log("  ... (truncated)"); break end
+-- ==== 4. WATCH PART BARU ====
+log("\n[4] WATCH PART BARU")
+workspace.DescendantAdded:Connect(function(obj)
+    if obj:IsA("BasePart") then
+        local parentName = obj.Parent and obj.Parent.Name or "nil"
+        log("NEW: " .. obj.Name .. " | parent=" .. parentName .. " | pos=" .. tostring(obj.Position))
     end
+end)
+
+-- ==== 5. WATCH CRUISE MISSILES ====
+log("\n[5] WATCH CRUISE MISSILES")
+local cruise = workspace:FindFirstChild("CruiseMissiles")
+if cruise then
+    cruise.ChildAdded:Connect(function(obj)
+        log("CRUISE MISSILE ADDED: " .. obj.Name .. " (" .. obj.ClassName .. ")")
+    end)
+    log("  CruiseMissiles folder ada, " .. #cruise:GetChildren() .. " child")
+else
+    log("  (no CruiseMissiles folder)")
 end
-log(string.format("  Total scripts listed: %d", scriptCount))
 
-log("\n========================================")
-log("PROBE DONE")
-log("========================================")
+log("\n=== READY — lakuin aksi manual sekarang ===")
+log("1. place missile manual di silo/grid")
+log("2. launch missile manual ke target")
+log("3. beli missile manual")
+log("4. tunggu 15 detik")
 
--- ==== GUI ====
+-- ==== GUI — SAMA KAYAK PROBE PERTAMA ====
 local gui = Instance.new("ScreenGui")
-gui.Name = "ProbeGUI"
+gui.Name = "ProbeV6"
 gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -135,7 +154,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, 0, 0, 30)
 title.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
-title.Text = "PROBE — Nuke A Country  (drag buat pindah)"
+title.Text = "PROBE V6 — drag"
 title.Font = Enum.Font.GothamBold
 title.TextScaled = true
 title.Parent = frame
@@ -181,6 +200,13 @@ copyBtn.MouseButton1Click:Connect(function()
         copyBtn.Text = "COPY ALL"
     else
         copyBtn.Text = "NO CLIPBOARD"
+    end
+end)
+
+task.spawn(function()
+    while true do
+        text.Text = table.concat(lines, "\n")
+        task.wait(1)
     end
 end)
 
