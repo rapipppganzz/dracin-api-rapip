@@ -1,294 +1,364 @@
-
--- PROBE V9 | LIVE MISSILE + PLOT ANALYZER
--- READ ONLY | DELTA ANDROID
--- NO DUMMY DATA
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UIS = game:GetService("UserInputService")
+local UserInputService = game:GetService("UserInputService")
+local Player = Players.LocalPlayer
 
-local player = Players.LocalPlayer
-if not player then return end
+local Remotes = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Missiles")
+local PurchaseEvent = Remotes:WaitForChild("PurchaseMissile")
+local PlaceEvent = Remotes:WaitForChild("PlaceMissile")
+local LaunchEvent = Remotes:WaitForChild("LaunchMissile")
 
-local playerGui = player:WaitForChild("PlayerGui")
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "MissileShop"
+GUI.ResetOnSpawn = false
+GUI.DisplayOrder = 999
+GUI.Parent = Player:WaitForChild("PlayerGui")
 
--- CLEANUP
-local old = playerGui:FindFirstChild("ProbeV9")
-if old then old:Destroy() end
+local Gray = Color3.fromRGB(65, 65, 65)
+local DarkGray = Color3.fromRGB(42, 42, 42)
+local LightGray = Color3.fromRGB(95, 95, 95)
+local White = Color3.fromRGB(240, 240, 240)
+local Green = Color3.fromRGB(40, 120, 40)
+local Red = Color3.fromRGB(120, 40, 40)
 
-local lines = {}
-local connections = {}
-
-local function log(...)
-    local t = {}
-    for i = 1, select("#", ...) do
-        t[i] = tostring(select(i, ...))
-    end
-    table.insert(lines, table.concat(t, " "))
+local function Corner(obj)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 5)
+    c.Parent = obj
 end
 
-local function safeScan(name, callback)
-    log("\n========== " .. name .. " ==========")
-    local ok, err = xpcall(callback, debug.traceback)
-    if not ok then
-        log("[ERROR]", err)
-    end
+local function MakeButton(parent, text, size, pos)
+    local b = Instance.new("TextButton")
+    b.Size = size
+    b.Position = pos
+    b.BackgroundColor3 = Gray
+    b.Text = text
+    b.TextColor3 = White
+    b.TextSize = 11
+    b.Font = Enum.Font.GothamBold
+    b.Parent = parent
+    Corner(b)
+    return b
 end
 
--- GUI
-local gui = Instance.new("ScreenGui")
-gui.Name = "ProbeV9"
-gui.ResetOnSpawn = false
-gui.DisplayOrder = 999
-gui.Parent = playerGui
+local Toggle = MakeButton(GUI, "OPEN", UDim2.new(0, 58, 0, 26), UDim2.new(1, -66, 0, 8))
 
-local frame = Instance.new("Frame")
-frame.Size = UDim2.fromOffset(360, 420)
-frame.Position = UDim2.new(0.5, -180, 0.5, -210)
-frame.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
-frame.BorderSizePixel = 0
-frame.Active = true
-frame.Parent = gui
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 175, 0, 272)
+Frame.AnchorPoint = Vector2.new(0.5, 0.5)
+Frame.Position = UDim2.new(0.5, 0, 0.5, 0)
+Frame.BackgroundColor3 = DarkGray
+Frame.BorderSizePixel = 0
+Frame.Visible = false
+Frame.Parent = GUI
+Corner(Frame)
 
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -40, 0, 38)
-title.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
-title.TextColor3 = Color3.new(1, 1, 1)
-title.Text = "PROBE V9 | LIVE ANALYZER"
-title.Font = Enum.Font.GothamBold
-title.TextSize = 13
-title.Parent = frame
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -30, 0, 25)
+Title.Position = UDim2.new(0, 7, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "MISSILE CONTROL"
+Title.TextColor3 = White
+Title.TextSize = 11
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Font = Enum.Font.GothamBold
+Title.Parent = Frame
 
-local close = Instance.new("TextButton")
-close.Size = UDim2.fromOffset(36, 38)
-close.Position = UDim2.new(1, -36, 0, 0)
-close.Text = "X"
-close.TextColor3 = Color3.new(1, 1, 1)
-close.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
-close.Parent = frame
+local Close = MakeButton(Frame, "X", UDim2.new(0, 23, 0, 22), UDim2.new(1, -26, 0, 2))
 
-local scroll = Instance.new("ScrollingFrame")
-scroll.Position = UDim2.fromOffset(6, 44)
-scroll.Size = UDim2.new(1, -12, 1, -90)
-scroll.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-scroll.BorderSizePixel = 0
-scroll.ScrollBarThickness = 5
-scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-scroll.CanvasSize = UDim2.new()
-scroll.Parent = frame
-
-local output = Instance.new("TextLabel")
-output.Size = UDim2.new(1, -12, 0, 0)
-output.Position = UDim2.fromOffset(6, 6)
-output.AutomaticSize = Enum.AutomaticSize.Y
-output.BackgroundTransparency = 1
-output.TextColor3 = Color3.fromRGB(220, 220, 220)
-output.Font = Enum.Font.Code
-output.TextSize = 11
-output.TextXAlignment = Enum.TextXAlignment.Left
-output.TextYAlignment = Enum.TextYAlignment.Top
-output.TextWrapped = true
-output.Parent = scroll
-
-local function refresh()
-    output.Text = table.concat(lines, "\n")
-    scroll.CanvasPosition = Vector2.new(
-        0,
-        math.max(0, scroll.AbsoluteCanvasSize.Y - scroll.AbsoluteSize.Y)
-    )
+-- ==== DROPDOWN DINAMIS ====
+local function getOwnedMissiles()
+    local list = {}
+    for k, v in pairs(Player:GetAttributes()) do
+        local name = k:match("^Missile_(.+)$")
+        if name then
+            table.insert(list, { name = name, count = tonumber(v) or 0 })
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.count == b.count then return a.name < b.name end
+        return a.count > b.count
+    end)
+    return list
 end
 
-local copy = Instance.new("TextButton")
-copy.Size = UDim2.fromOffset(110, 32)
-copy.Position = UDim2.new(1, -116, 1, -38)
-copy.BackgroundColor3 = Color3.fromRGB(40, 120, 65)
-copy.TextColor3 = Color3.new(1, 1, 1)
-copy.Text = "COPY ALL"
-copy.Parent = frame
+local MissileList = getOwnedMissiles()
+local SelectedMissile = (MissileList[1] and MissileList[1].name) or "Titan"
+local DropdownOpen = false
 
-copy.MouseButton1Click:Connect(function()
-    if typeof(setclipboard) == "function" then
-        local ok = pcall(setclipboard, table.concat(lines, "\n"))
-        copy.Text = ok and "COPIED" or "FAILED"
-    else
-        copy.Text = "UNAVAILABLE"
+local Select = MakeButton(Frame, SelectedMissile .. " ▼", UDim2.new(1, -14, 0, 25), UDim2.new(0, 7, 0, 29))
+
+local Dropdown = Instance.new("Frame")
+Dropdown.Size = UDim2.new(1, -14, 0, 92)
+Dropdown.Position = UDim2.new(0, 7, 0, 56)
+Dropdown.BackgroundColor3 = DarkGray
+Dropdown.Visible = false
+Dropdown.ZIndex = 10
+Dropdown.Parent = Frame
+Corner(Dropdown)
+
+local List = Instance.new("UIListLayout")
+List.SortOrder = Enum.SortOrder.LayoutOrder
+List.Parent = Dropdown
+
+local function rebuildDropdown()
+    for _, child in ipairs(Dropdown:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
     end
+    MissileList = getOwnedMissiles()
+    for i, m in ipairs(MissileList) do
+        local option = MakeButton(Dropdown, string.format("%s (%d)", m.name, m.count), UDim2.new(1, 0, 0, 23), UDim2.new(0, 0, 0, 0))
+        option.LayoutOrder = i
+        option.ZIndex = 11
+        option.MouseButton1Click:Connect(function()
+            SelectedMissile = m.name
+            Select.Text = m.name .. " ▼"
+            Dropdown.Visible = false
+            DropdownOpen = false
+        end)
+    end
+    Dropdown.Size = UDim2.new(1, -14, 0, math.min(#MissileList * 23, 230))
+    Select.Text = SelectedMissile .. " ▼"
+end
 
-    task.delay(1.5, function()
-        if copy.Parent then copy.Text = "COPY ALL" end
+rebuildDropdown()
+
+Select.MouseButton1Click:Connect(function()
+    DropdownOpen = not DropdownOpen
+    if DropdownOpen then rebuildDropdown() end
+    Dropdown.Visible = DropdownOpen
+end)
+
+-- ==== SLIDER ====
+local Amount = 1
+
+local AmountLabel = Instance.new("TextLabel")
+AmountLabel.Size = UDim2.new(1, -14, 0, 20)
+AmountLabel.Position = UDim2.new(0, 7, 0, 62)
+AmountLabel.BackgroundTransparency = 1
+AmountLabel.Text = "amount: 1"
+AmountLabel.TextColor3 = White
+AmountLabel.TextSize = 11
+AmountLabel.Font = Enum.Font.Gotham
+AmountLabel.Parent = Frame
+
+local Bar = Instance.new("Frame")
+Bar.Size = UDim2.new(1, -26, 0, 6)
+Bar.Position = UDim2.new(0, 13, 0, 88)
+Bar.BackgroundColor3 = LightGray
+Bar.BorderSizePixel = 0
+Bar.Parent = Frame
+Corner(Bar)
+
+local Fill = Instance.new("Frame")
+Fill.Size = UDim2.new(0, 0, 1, 0)
+Fill.BackgroundColor3 = White
+Fill.BorderSizePixel = 0
+Fill.Parent = Bar
+Corner(Fill)
+
+local Knob = Instance.new("TextButton")
+Knob.Size = UDim2.new(0, 16, 0, 16)
+Knob.AnchorPoint = Vector2.new(0.5, 0.5)
+Knob.Position = UDim2.new(0, 0, 0.5, 0)
+Knob.BackgroundColor3 = White
+Knob.Text = ""
+Knob.Parent = Bar
+Corner(Knob)
+
+local Dragging = false
+
+local function SetAmount(value)
+    Amount = math.clamp(math.floor(value + 0.5), 1, 99)
+    local percent = (Amount - 1) / 98
+    Fill.Size = UDim2.new(percent, 0, 1, 0)
+    Knob.Position = UDim2.new(percent, 0, 0.5, 0)
+    AmountLabel.Text = "amount: " .. Amount
+end
+
+local function UpdateSlider(input)
+    local width = Bar.AbsoluteSize.X
+    if width <= 0 then return end
+    local percent = math.clamp((input.Position.X - Bar.AbsolutePosition.X) / width, 0, 1)
+    SetAmount(1 + percent * 98)
+end
+
+Knob.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        Dragging = true
+        UpdateSlider(input)
+    end
+end)
+Bar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        Dragging = true
+        UpdateSlider(input)
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if Dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        UpdateSlider(input)
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        Dragging = false
+    end
+end)
+
+local Buy = MakeButton(Frame, "BUY", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 110))
+local Place = MakeButton(Frame, "AUTO PLACE", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 144))
+local AutoFarm = MakeButton(Frame, "AUTO FARM", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 178))
+local Status = Instance.new("TextLabel")
+Status.Size = UDim2.new(1, -14, 0, 20)
+Status.Position = UDim2.new(0, 7, 0, 210)
+Status.BackgroundTransparency = 1
+Status.Text = "status: idle"
+Status.TextColor3 = Color3.fromRGB(180, 180, 180)
+Status.TextSize = 10
+Status.Font = Enum.Font.Gotham
+Status.TextXAlignment = Enum.TextXAlignment.Left
+Status.Parent = Frame
+
+local function ShowGUI(show)
+    Frame.Visible = show
+    Toggle.Text = show and "CLOSE" or "OPEN"
+end
+
+Toggle.MouseButton1Click:Connect(function() ShowGUI(not Frame.Visible) end)
+Close.MouseButton1Click:Connect(function() ShowGUI(false) end)
+
+-- BUY
+local Buying = false
+Buy.MouseButton1Click:Connect(function()
+    if Buying then return end
+    Buying = true
+    local missile = SelectedMissile
+    local count = Amount
+    Status.Text = "buying " .. missile .. " x" .. count
+    task.spawn(function()
+        for i = 1, count do
+            task.spawn(function()
+                pcall(function() PurchaseEvent:InvokeServer(missile) end)
+            end)
+        end
+        task.wait(1)
+        Buying = false
+        rebuildDropdown()
+        Status.Text = "buy done"
     end)
 end)
 
--- TOUCH DRAG
-local dragging = false
-local dragStart
-local startPos
-
-title.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging = true
-        dragStart = input.Position
-        startPos = frame.Position
-    end
+-- AUTO PLACE
+local Placing = false
+Place.MouseButton1Click:Connect(function()
+    if Placing then return end
+    Placing = true
+    local missile = SelectedMissile
+    Status.Text = "placing " .. missile
+    task.spawn(function()
+        for x = 0, 90 do
+            for y = 0, 90 do
+                local px, py = x, y
+                task.spawn(function()
+                    pcall(function() PlaceEvent:InvokeServer(missile, px, py, 0) end)
+                end)
+            end
+        end
+        Placing = false
+        rebuildDropdown()
+        Status.Text = "place done"
+    end)
 end)
 
-UIS.InputChanged:Connect(function(input)
-    if dragging and (
-        input.UserInputType == Enum.UserInputType.Touch
-        or input.UserInputType == Enum.UserInputType.MouseMovement
-    ) then
-        local delta = input.Position - dragStart
-        frame.Position = UDim2.new(
-            startPos.X.Scale,
-            startPos.X.Offset + delta.X,
-            startPos.Y.Scale,
-            startPos.Y.Offset + delta.Y
-        )
-    end
-end)
+-- ==== AUTO FARM (server-side, launch missile ke target) ====
+local Farming = false
 
-UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging = false
-    end
-end)
-
-close.MouseButton1Click:Connect(function()
-    for _, c in ipairs(connections) do
-        pcall(function() c:Disconnect() end)
-    end
-    gui:Destroy()
-end)
-
--- START
-log("PROBE V9 START")
-log("PLAYER:", player.Name)
-log("USER ID:", player.UserId)
-log("PLACE ID:", game.PlaceId)
-
--- 1 PLOT
-safeScan("1 PLOT", function()
-    local gf = workspace:FindFirstChild("Game")
-    local plots = gf and gf:FindFirstChild("Plots")
+local function getTargetPositions()
+    local targets = {}
+    local gameFolder = workspace:FindFirstChild("Game")
+    local plots = gameFolder and gameFolder:FindFirstChild("Plots")
     local active = plots and plots:FindFirstChild("ActivePlots")
-
-    if not active then
-        log("NOT FOUND: Game.Plots.ActivePlots")
-        return
-    end
-
-    local found = false
-
+    if not active then return targets end
     for _, plot in ipairs(active:GetChildren()) do
         local owner = plot:FindFirstChild("Owner")
-
-        if owner then
-            log("PLOT:", plot:GetFullName())
-            log("OWNER:", owner.Value)
-            log("OWNER CLASS:", owner.ClassName)
-
-            if owner.Value == player
-            or owner.Value == player.Name
-            or owner.Value == player.UserId then
-                found = true
-                log("*** MATCHED PLAYER PLOT ***")
-
-                for _, child in ipairs(plot:GetChildren()) do
-                    log("CHILD:", child.Name, child.ClassName)
-                end
-
-                local buildings = plot:FindFirstChild("Buildings")
-
-                if buildings then
-                    for _, b in ipairs(buildings:GetChildren()) do
-                        log("BUILDING:", b.Name, b.ClassName)
-
-                        for k, v in pairs(b:GetAttributes()) do
-                            log("ATTRIBUTE:", k, v)
-                        end
-                    end
-                else
-                    log("BUILDINGS NOT FOUND")
-                end
-            end
-        else
-            log("PLOT:", plot.Name, "| NO OWNER")
+        if owner and owner.Value ~= Player then
+            local part = plot:FindFirstChildWhichIsA("BasePart", true)
+            if part then table.insert(targets, part.Position) end
         end
     end
+    return targets
+end
 
-    if not found then
-        log("MY PLOT NOT IDENTIFIED")
+local function tryLaunch(pos, missileName)
+    local patterns = {
+        function() LaunchEvent:InvokeServer(pos) end,
+        function() LaunchEvent:InvokeServer(pos.X, pos.Y, pos.Z) end,
+        function() LaunchEvent:InvokeServer(missileName, pos) end,
+        function() LaunchEvent:InvokeServer(missileName, pos.X, pos.Y, pos.Z) end,
+        function() LaunchEvent:InvokeServer(missileName) end,
+        function() LaunchEvent:InvokeServer() end,
+    }
+    for i, fn in ipairs(patterns) do
+        local ok = pcall(fn)
+        if ok then return true, i end
     end
-end)
+    return false, 0
+end
 
--- 2 MISSILE REMOTE INVENTORY
-safeScan("2 MISSILE REMOTES", function()
-    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-    local missiles = remotes and remotes:FindFirstChild("Missiles")
-
-    if not missiles then
-        log("NOT FOUND: ReplicatedStorage.Remotes.Missiles")
-        return
-    end
-
-    for _, obj in ipairs(missiles:GetChildren()) do
-        log("INSTANCE:", obj:GetFullName())
-        log("CLASS:", obj.ClassName)
-    end
-end)
-
--- 3 CRUISE MISSILES
-safeScan("3 CRUISE MISSILES", function()
-    local cruise = workspace:FindFirstChild("CruiseMissiles")
-
-    if not cruise then
-        log("NOT FOUND: Workspace.CruiseMissiles")
-        return
-    end
-
-    log("FOLDER:", cruise:GetFullName())
-    log("CHILD COUNT:", #cruise:GetChildren())
-
-    for _, obj in ipairs(cruise:GetChildren()) do
-        log("OBJECT:", obj.Name, obj.ClassName)
-    end
-
-    table.insert(connections,
-        cruise.ChildAdded:Connect(function(obj)
-            log("[CRUISE ADDED]", obj.Name, obj.ClassName)
-            refresh()
-        end)
-    )
-end)
-
--- 4 LIVE OBJECT WATCH
-safeScan("4 WORKSPACE WATCH", function()
-    table.insert(connections,
-        workspace.DescendantAdded:Connect(function(obj)
-            if obj:IsA("BasePart") then
-                log(
-                    "[NEW PART]",
-                    obj.Name,
-                    "PARENT:", obj.Parent and obj.Parent:GetFullName() or "nil",
-                    "POS:", obj.Position
-                )
-                refresh()
+AutoFarm.MouseButton1Click:Connect(function()
+    Farming = not Farming
+    if Farming then
+        AutoFarm.Text = "FARM: ON"
+        AutoFarm.BackgroundColor3 = Green
+        Status.Text = "farm: running"
+        task.spawn(function()
+            local lastPattern = 0
+            while Farming do
+                local targets = getTargetPositions()
+                if #targets > 0 then
+                    local ok, pattern = tryLaunch(targets[1], SelectedMissile)
+                    if ok then
+                        lastPattern = pattern
+                        Status.Text = "farm: launch pattern " .. pattern
+                    else
+                        Status.Text = "farm: all patterns failed"
+                        AutoFarm.BackgroundColor3 = Red
+                    end
+                else
+                    Status.Text = "farm: no target"
+                end
+                -- collect cash drop kalau ada
+                local hrp = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    for _, obj in ipairs(workspace:GetDescendants()) do
+                        if obj:IsA("BasePart") then
+                            local n = obj.Name:lower()
+                            if n:find("cashdrop") or n:find("moneybag") or obj:GetAttribute("Pickup") or obj:GetAttribute("Reward") then
+                                local dist = (obj.Position - hrp.Position).Magnitude
+                                if dist < 100 and dist > 3 then
+                                    pcall(function()
+                                        local old = hrp.CFrame
+                                        hrp.CFrame = CFrame.new(obj.Position + Vector3.new(0, 3, 0))
+                                        task.wait(0.03)
+                                        hrp.CFrame = old
+                                    end)
+                                end
+                            end
+                        end
+                    end
+                end
+                task.wait(0.5)
             end
+            Status.Text = "farm: stopped"
+            AutoFarm.BackgroundColor3 = Gray
         end)
-    )
-    log("WORKSPACE WATCH ACTIVE")
-end)
-
--- 5 PERIODIC REFRESH
-task.spawn(function()
-    while gui.Parent do
-        refresh()
-        task.wait(1)
+    else
+        AutoFarm.Text = "AUTO FARM"
+        AutoFarm.BackgroundColor3 = Gray
+        Status.Text = "farm: stopping"
     end
 end)
 
-log("\n=== READY ===")
-log("READ-ONLY LIVE ANALYSIS")
-refresh()
+SetAmount(1)
+ShowGUI(false)
