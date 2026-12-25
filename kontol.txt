@@ -1,205 +1,294 @@
--- PROBE V7 — GUI DULUAN, hook di pcall setelah GUI
+
+-- PROBE V9 | LIVE MISSILE + PLOT ANALYZER
+-- READ ONLY | DELTA ANDROID
+-- NO DUMMY DATA
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+
 local player = Players.LocalPlayer
+if not player then return end
+
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- CLEANUP
+local old = playerGui:FindFirstChild("ProbeV9")
+if old then old:Destroy() end
 
 local lines = {}
+local connections = {}
+
 local function log(...)
     local t = {}
-    for i = 1, select("#", ...) do t[i] = tostring(select(i, ...)) end
+    for i = 1, select("#", ...) do
+        t[i] = tostring(select(i, ...))
+    end
     table.insert(lines, table.concat(t, " "))
 end
 
--- ==== GUI DULU, SEBELUM APA-APUN ====
+local function safeScan(name, callback)
+    log("\n========== " .. name .. " ==========")
+    local ok, err = xpcall(callback, debug.traceback)
+    if not ok then
+        log("[ERROR]", err)
+    end
+end
+
+-- GUI
 local gui = Instance.new("ScreenGui")
-gui.Name = "ProbeV7"
+gui.Name = "ProbeV9"
 gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
+gui.DisplayOrder = 999
+gui.Parent = playerGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 500, 0, 400)
-frame.Position = UDim2.new(0.5, -250, 0.5, -200)
-frame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
-frame.BackgroundTransparency = 0.1
+frame.Size = UDim2.fromOffset(360, 420)
+frame.Position = UDim2.new(0.5, -180, 0.5, -210)
+frame.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
 frame.BorderSizePixel = 0
+frame.Active = true
 frame.Parent = gui
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 30)
-title.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-title.TextColor3 = Color3.fromRGB(255, 255, 255)
-title.Text = "PROBE V7 — drag"
+title.Size = UDim2.new(1, -40, 0, 38)
+title.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Text = "PROBE V9 | LIVE ANALYZER"
 title.Font = Enum.Font.GothamBold
-title.TextScaled = true
+title.TextSize = 13
 title.Parent = frame
 
+local close = Instance.new("TextButton")
+close.Size = UDim2.fromOffset(36, 38)
+close.Position = UDim2.new(1, -36, 0, 0)
+close.Text = "X"
+close.TextColor3 = Color3.new(1, 1, 1)
+close.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
+close.Parent = frame
+
 local scroll = Instance.new("ScrollingFrame")
-scroll.Size = UDim2.new(1, -10, 1, -70)
-scroll.Position = UDim2.new(0, 5, 0, 35)
-scroll.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+scroll.Position = UDim2.fromOffset(6, 44)
+scroll.Size = UDim2.new(1, -12, 1, -90)
+scroll.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
 scroll.BorderSizePixel = 0
-scroll.ScrollBarThickness = 6
-scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+scroll.ScrollBarThickness = 5
 scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.CanvasSize = UDim2.new()
 scroll.Parent = frame
 
-local text = Instance.new("TextLabel")
-text.Size = UDim2.new(1, 0, 0, 0)
-text.BackgroundTransparency = 1
-text.TextColor3 = Color3.fromRGB(220, 220, 220)
-text.TextXAlignment = Enum.TextXAlignment.Left
-text.TextYAlignment = Enum.TextYAlignment.Top
-text.Font = Enum.Font.Code
-text.TextSize = 11
-text.Text = "loading..."
-text.AutomaticSize = Enum.AutomaticSize.Y
-text.Parent = scroll
+local output = Instance.new("TextLabel")
+output.Size = UDim2.new(1, -12, 0, 0)
+output.Position = UDim2.fromOffset(6, 6)
+output.AutomaticSize = Enum.AutomaticSize.Y
+output.BackgroundTransparency = 1
+output.TextColor3 = Color3.fromRGB(220, 220, 220)
+output.Font = Enum.Font.Code
+output.TextSize = 11
+output.TextXAlignment = Enum.TextXAlignment.Left
+output.TextYAlignment = Enum.TextYAlignment.Top
+output.TextWrapped = true
+output.Parent = scroll
 
-local copyBtn = Instance.new("TextButton")
-copyBtn.Size = UDim2.new(0, 120, 0, 28)
-copyBtn.Position = UDim2.new(1, -130, 1, -32)
-copyBtn.BackgroundColor3 = Color3.fromRGB(40, 120, 40)
-copyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-copyBtn.Text = "COPY ALL"
-copyBtn.Font = Enum.Font.GothamBold
-copyBtn.TextScaled = true
-copyBtn.Parent = frame
+local function refresh()
+    output.Text = table.concat(lines, "\n")
+    scroll.CanvasPosition = Vector2.new(
+        0,
+        math.max(0, scroll.AbsoluteCanvasSize.Y - scroll.AbsoluteSize.Y)
+    )
+end
 
-copyBtn.MouseButton1Click:Connect(function()
-    local full = table.concat(lines, "\n")
-    if setclipboard then
-        setclipboard(full)
-        copyBtn.Text = "COPIED!"
-        task.wait(1.5)
-        copyBtn.Text = "COPY ALL"
+local copy = Instance.new("TextButton")
+copy.Size = UDim2.fromOffset(110, 32)
+copy.Position = UDim2.new(1, -116, 1, -38)
+copy.BackgroundColor3 = Color3.fromRGB(40, 120, 65)
+copy.TextColor3 = Color3.new(1, 1, 1)
+copy.Text = "COPY ALL"
+copy.Parent = frame
+
+copy.MouseButton1Click:Connect(function()
+    if typeof(setclipboard) == "function" then
+        local ok = pcall(setclipboard, table.concat(lines, "\n"))
+        copy.Text = ok and "COPIED" or "FAILED"
+    else
+        copy.Text = "UNAVAILABLE"
+    end
+
+    task.delay(1.5, function()
+        if copy.Parent then copy.Text = "COPY ALL" end
+    end)
+end)
+
+-- TOUCH DRAG
+local dragging = false
+local dragStart
+local startPos
+
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = frame.Position
     end
 end)
 
-task.spawn(function()
-    while true do
-        pcall(function()
-            text.Text = table.concat(lines, "\n")
+UIS.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseMovement
+    ) then
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+close.MouseButton1Click:Connect(function()
+    for _, c in ipairs(connections) do
+        pcall(function() c:Disconnect() end)
+    end
+    gui:Destroy()
+end)
+
+-- START
+log("PROBE V9 START")
+log("PLAYER:", player.Name)
+log("USER ID:", player.UserId)
+log("PLACE ID:", game.PlaceId)
+
+-- 1 PLOT
+safeScan("1 PLOT", function()
+    local gf = workspace:FindFirstChild("Game")
+    local plots = gf and gf:FindFirstChild("Plots")
+    local active = plots and plots:FindFirstChild("ActivePlots")
+
+    if not active then
+        log("NOT FOUND: Game.Plots.ActivePlots")
+        return
+    end
+
+    local found = false
+
+    for _, plot in ipairs(active:GetChildren()) do
+        local owner = plot:FindFirstChild("Owner")
+
+        if owner then
+            log("PLOT:", plot:GetFullName())
+            log("OWNER:", owner.Value)
+            log("OWNER CLASS:", owner.ClassName)
+
+            if owner.Value == player
+            or owner.Value == player.Name
+            or owner.Value == player.UserId then
+                found = true
+                log("*** MATCHED PLAYER PLOT ***")
+
+                for _, child in ipairs(plot:GetChildren()) do
+                    log("CHILD:", child.Name, child.ClassName)
+                end
+
+                local buildings = plot:FindFirstChild("Buildings")
+
+                if buildings then
+                    for _, b in ipairs(buildings:GetChildren()) do
+                        log("BUILDING:", b.Name, b.ClassName)
+
+                        for k, v in pairs(b:GetAttributes()) do
+                            log("ATTRIBUTE:", k, v)
+                        end
+                    end
+                else
+                    log("BUILDINGS NOT FOUND")
+                end
+            end
+        else
+            log("PLOT:", plot.Name, "| NO OWNER")
+        end
+    end
+
+    if not found then
+        log("MY PLOT NOT IDENTIFIED")
+    end
+end)
+
+-- 2 MISSILE REMOTE INVENTORY
+safeScan("2 MISSILE REMOTES", function()
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local missiles = remotes and remotes:FindFirstChild("Missiles")
+
+    if not missiles then
+        log("NOT FOUND: ReplicatedStorage.Remotes.Missiles")
+        return
+    end
+
+    for _, obj in ipairs(missiles:GetChildren()) do
+        log("INSTANCE:", obj:GetFullName())
+        log("CLASS:", obj.ClassName)
+    end
+end)
+
+-- 3 CRUISE MISSILES
+safeScan("3 CRUISE MISSILES", function()
+    local cruise = workspace:FindFirstChild("CruiseMissiles")
+
+    if not cruise then
+        log("NOT FOUND: Workspace.CruiseMissiles")
+        return
+    end
+
+    log("FOLDER:", cruise:GetFullName())
+    log("CHILD COUNT:", #cruise:GetChildren())
+
+    for _, obj in ipairs(cruise:GetChildren()) do
+        log("OBJECT:", obj.Name, obj.ClassName)
+    end
+
+    table.insert(connections,
+        cruise.ChildAdded:Connect(function(obj)
+            log("[CRUISE ADDED]", obj.Name, obj.ClassName)
+            refresh()
         end)
+    )
+end)
+
+-- 4 LIVE OBJECT WATCH
+safeScan("4 WORKSPACE WATCH", function()
+    table.insert(connections,
+        workspace.DescendantAdded:Connect(function(obj)
+            if obj:IsA("BasePart") then
+                log(
+                    "[NEW PART]",
+                    obj.Name,
+                    "PARENT:", obj.Parent and obj.Parent:GetFullName() or "nil",
+                    "POS:", obj.Position
+                )
+                refresh()
+            end
+        end)
+    )
+    log("WORKSPACE WATCH ACTIVE")
+end)
+
+-- 5 PERIODIC REFRESH
+task.spawn(function()
+    while gui.Parent do
+        refresh()
         task.wait(1)
     end
 end)
 
-local dragging, dragStart, startPos
-title.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging = true
-        dragStart = input.Position
-        startPos = frame.Position
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then dragging = false end
-        end)
-    end
-end)
-game:GetService("UserInputService").InputChanged:Connect(function(input)
-    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-        local delta = input.Position - dragStart
-        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-    end
-end)
-
--- ==== LOGIC — SEMUA DALAM PCALL ====
-pcall(function()
-    log("=== PROBE V7 START ===")
-    log("Player: " .. player.Name)
-
-    -- [1] plot
-    log("\n[1] PLOT")
-    local gameFolder = workspace:FindFirstChild("Game")
-    local plots = gameFolder and gameFolder:FindFirstChild("Plots")
-    local active = plots and plots:FindFirstChild("ActivePlots")
-    local myPlot
-    if active then
-        for _, plot in ipairs(active:GetChildren()) do
-            local owner = plot:FindFirstChild("Owner")
-            if owner then
-                log("  " .. plot.Name .. " | Owner=" .. tostring(owner.Value) .. " (" .. owner.ClassName .. ")")
-                if owner.Value == player then
-                    myPlot = plot
-                    log("  ^^^ MY PLOT")
-                end
-            else
-                log("  " .. plot.Name .. " | no Owner")
-            end
-        end
-    end
-
-    if myPlot then
-        log("\n[1a] CHILD PLOT")
-        for _, child in ipairs(myPlot:GetChildren()) do
-            log("  " .. child.Name .. " (" .. child.ClassName .. ")")
-        end
-        local buildings = myPlot:FindFirstChild("Buildings")
-        if buildings then
-            log("\n[1b] BUILDINGS")
-            for _, b in ipairs(buildings:GetChildren()) do
-                log("  " .. b.Name .. " (" .. b.ClassName .. ")")
-                for k, v in pairs(b:GetAttributes()) do
-                    log("    attr " .. k .. "=" .. tostring(v))
-                end
-            end
-        end
-    end
-
-    -- [2] remote missile
-    log("\n[2] REMOTE MISSILE")
-    local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
-    local Missiles = Remotes and Remotes:FindFirstChild("Missiles")
-    if Missiles then
-        for _, remote in ipairs(Missiles:GetChildren()) do
-            log("  [" .. remote.ClassName .. "] " .. remote.Name)
-        end
-    else
-        log("  (no Missiles folder)")
-    end
-
-    -- [3] watch new
-    log("\n[3] WATCH NEW PARTS")
-    workspace.DescendantAdded:Connect(function(obj)
-        if obj:IsA("BasePart") then
-            local parentName = obj.Parent and obj.Parent.Name or "nil"
-            log("NEW: " .. obj.Name .. " | parent=" .. parentName .. " | pos=" .. tostring(obj.Position))
-        end
-    end)
-
-    -- [4] hook
-    log("\n[4] HOOK REMOTE")
-    if Missiles then
-        for _, remote in ipairs(Missiles:GetChildren()) do
-            if remote:IsA("RemoteFunction") then
-                local old = remote.InvokeServer
-                remote.InvokeServer = function(self, ...)
-                    local args = {...}
-                    local s = "INVOKE " .. remote.Name
-                    for i, a in ipairs(args) do
-                        s = s .. string.format(" [%d]=%s(%s)", i, tostring(a), typeof(a))
-                        if typeof(a) == "Instance" then
-                            s = s .. " full=" .. a:GetFullName()
-                        end
-                    end
-                    log(s)
-                    return old(self, ...)
-                end
-            elseif remote:IsA("RemoteEvent") then
-                local old = remote.FireServer
-                remote.FireServer = function(self, ...)
-                    local args = {...}
-                    local s = "FIRE " .. remote.Name
-                    for i, a in ipairs(args) do
-                        s = s .. string.format(" [%d]=%s(%s)", i, tostring(a), typeof(a))
-                        if typeof(a) == "Instance" then
-                            s = s .. " full=" .. a:GetFullName()
-                        end
-                    end
-                    log(s)
-                    return old(self, ...)
-                end
-            end
-        end
-    end
-    log("\n=== READY — lakuin aksi manual sekarang ===")
-end)
+log("\n=== READY ===")
+log("READ-ONLY LIVE ANALYSIS")
+refresh()
