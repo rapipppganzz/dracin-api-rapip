@@ -3,7 +3,19 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Player = Players.LocalPlayer
 
--- ==== GUI PERTAMA ====
+-- cleanup old GUI kalau di-run ulang
+do
+    local pg = Player:FindFirstChild("PlayerGui")
+    if pg then
+        local old = pg:FindFirstChild("MissileShop")
+        if old then old:Destroy() end
+    end
+end
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Missiles")
+local PurchaseEvent = Remotes:WaitForChild("PurchaseMissile")
+local PlaceEvent = Remotes:WaitForChild("PlaceMissile")
+
 local GUI = Instance.new("ScreenGui")
 GUI.Name = "MissileShop"
 GUI.ResetOnSpawn = false
@@ -15,7 +27,7 @@ local DarkGray = Color3.fromRGB(42, 42, 42)
 local LightGray = Color3.fromRGB(95, 95, 95)
 local White = Color3.fromRGB(240, 240, 240)
 local Green = Color3.fromRGB(40, 120, 40)
-local Red = Color3.fromRGB(120, 40, 40)
+local Red = Color3.fromRGB(150, 40, 40)
 
 local function Corner(obj)
     local c = Instance.new("UICorner")
@@ -37,15 +49,15 @@ local function MakeButton(parent, text, size, pos)
     return b
 end
 
-local Toggle = MakeButton(GUI, "OPEN", UDim2.new(0, 58, 0, 26), UDim2.new(1, -66, 0, 8))
+local Toggle = MakeButton(GUI, "CLOSE", UDim2.new(0, 58, 0, 26), UDim2.new(1, -66, 0, 8))
 
 local Frame = Instance.new("Frame")
-Frame.Size = UDim2.new(0, 175, 0, 272)
+Frame.Size = UDim2.new(0, 175, 0, 230)
 Frame.AnchorPoint = Vector2.new(0.5, 0.5)
 Frame.Position = UDim2.new(0.5, 0, 0.5, 0)
 Frame.BackgroundColor3 = DarkGray
 Frame.BorderSizePixel = 0
-Frame.Visible = false
+Frame.Visible = true
 Frame.Parent = GUI
 Corner(Frame)
 
@@ -61,34 +73,6 @@ Title.Font = Enum.Font.GothamBold
 Title.Parent = Frame
 
 local Close = MakeButton(Frame, "X", UDim2.new(0, 23, 0, 22), UDim2.new(1, -26, 0, 2))
-
--- ==== REMOTE: cari setelah GUI jadi, tanpa WaitForChild ====
-local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
-local Missiles = Remotes and Remotes:FindFirstChild("Missiles")
-local PurchaseEvent = Missiles and Missiles:FindFirstChild("PurchaseMissile")
-local PlaceEvent = Missiles and Missiles:FindFirstChild("PlaceMissile")
-local LaunchEvent = Missiles and Missiles:FindFirstChild("LaunchMissile")
-
-local Status = Instance.new("TextLabel")
-Status.Size = UDim2.new(1, -14, 0, 20)
-Status.Position = UDim2.new(0, 7, 0, 210)
-Status.BackgroundTransparency = 1
-Status.Text = "status: idle"
-Status.TextColor3 = Color3.fromRGB(180, 180, 180)
-Status.TextSize = 10
-Status.Font = Enum.Font.Gotham
-Status.TextXAlignment = Enum.TextXAlignment.Left
-Status.Parent = Frame
-
-if not Missiles then
-    Status.Text = "Remotes.Missiles not found"
-elseif not PurchaseEvent then
-    Status.Text = "PurchaseMissile not found"
-elseif not PlaceEvent then
-    Status.Text = "PlaceMissile not found"
-else
-    Status.Text = "remotes ok"
-end
 
 -- ==== DROPDOWN DINAMIS ====
 local function getOwnedMissiles()
@@ -107,7 +91,8 @@ local function getOwnedMissiles()
 end
 
 local MissileList = getOwnedMissiles()
-local SelectedMissile = (MissileList[1] and MissileList[1].name) or "Titan"
+local SelectedMissile = "Seraph"
+if MissileList[1] then SelectedMissile = MissileList[1].name end
 local DropdownOpen = false
 
 local Select = MakeButton(Frame, SelectedMissile .. " ▼", UDim2.new(1, -14, 0, 25), UDim2.new(0, 7, 0, 29))
@@ -144,7 +129,6 @@ local function rebuildDropdown()
     Dropdown.Size = UDim2.new(1, -14, 0, math.min(#MissileList * 23, 230))
     Select.Text = SelectedMissile .. " ▼"
 end
-
 rebuildDropdown()
 
 Select.MouseButton1Click:Connect(function()
@@ -155,7 +139,6 @@ end)
 
 -- ==== SLIDER ====
 local Amount = 1
-
 local AmountLabel = Instance.new("TextLabel")
 AmountLabel.Size = UDim2.new(1, -14, 0, 20)
 AmountLabel.Position = UDim2.new(0, 7, 0, 62)
@@ -230,9 +213,21 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
+-- ==== BUTTONS ====
 local Buy = MakeButton(Frame, "BUY", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 110))
 local Place = MakeButton(Frame, "AUTO PLACE", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 144))
-local AutoFarm = MakeButton(Frame, "AUTO FARM", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 178))
+local Defend = MakeButton(Frame, "AUTO DEFEND", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 178))
+
+local Status = Instance.new("TextLabel")
+Status.Size = UDim2.new(1, -14, 0, 20)
+Status.Position = UDim2.new(0, 7, 0, 206)
+Status.BackgroundTransparency = 1
+Status.Text = "ready"
+Status.TextColor3 = Color3.fromRGB(180, 180, 180)
+Status.TextSize = 10
+Status.Font = Enum.Font.Gotham
+Status.TextXAlignment = Enum.TextXAlignment.Left
+Status.Parent = Frame
 
 local function ShowGUI(show)
     Frame.Visible = show
@@ -242,11 +237,10 @@ end
 Toggle.MouseButton1Click:Connect(function() ShowGUI(not Frame.Visible) end)
 Close.MouseButton1Click:Connect(function() ShowGUI(false) end)
 
--- BUY
+-- ==== BUY ====
 local Buying = false
 Buy.MouseButton1Click:Connect(function()
     if Buying then return end
-    if not PurchaseEvent then Status.Text = "no PurchaseMissile"; return end
     Buying = true
     local missile = SelectedMissile
     local count = Amount
@@ -264,11 +258,10 @@ Buy.MouseButton1Click:Connect(function()
     end)
 end)
 
--- AUTO PLACE
+-- ==== AUTO PLACE ====
 local Placing = false
 Place.MouseButton1Click:Connect(function()
     if Placing then return end
-    if not PlaceEvent then Status.Text = "no PlaceMissile"; return end
     Placing = true
     local missile = SelectedMissile
     Status.Text = "placing " .. missile
@@ -287,92 +280,212 @@ Place.MouseButton1Click:Connect(function()
     end)
 end)
 
--- ==== AUTO FARM ====
-local Farming = false
+-- ==== AUTO DEFEND ====
+local LaunchEvent = Remotes:FindFirstChild("LaunchMissile")
+local IslandAttackedEvent = Remotes:FindFirstChild("IslandAttacked")
+local MissileLaunchedEvent = Remotes:FindFirstChild("MissileLaunched")
+local MissileImpactEvent = Remotes:FindFirstChild("MissileImpact")
 
-local function getTargetPositions()
-    local targets = {}
+local lastAttackPos = nil
+local lastAttackTime = 0
+local ATTACK_TIMEOUT = 15
+
+local function extractPos(...)
+    for _, a in ipairs({...}) do
+        local t = typeof(a)
+        if t == "Vector3" then return a end
+        if t == "Instance" and a:IsA("BasePart") then return a.Position end
+        if t == "Instance" then
+            local p = a:FindFirstChildWhichIsA("BasePart", true)
+            if p then return p.Position end
+        end
+    end
+    return nil
+end
+
+local function getMyPlotPos()
     local gameFolder = workspace:FindFirstChild("Game")
     local plots = gameFolder and gameFolder:FindFirstChild("Plots")
     local active = plots and plots:FindFirstChild("ActivePlots")
-    if not active then return targets end
+    if not active then return nil end
+    for _, plot in ipairs(active:GetChildren()) do
+        local owner = plot:FindFirstChild("Owner")
+        if owner and owner.Value == Player then
+            local part = plot:FindFirstChildWhichIsA("BasePart", true)
+            return part and part.Position or nil
+        end
+    end
+    return nil
+end
+
+local myPlotPos = getMyPlotPos()
+
+if IslandAttackedEvent then
+    IslandAttackedEvent.OnClientEvent:Connect(function(...)
+        lastAttackPos = extractPos(...)
+        lastAttackTime = tick()
+        Status.Text = "UNDER ATTACK"
+    end)
+end
+
+if MissileImpactEvent then
+    MissileImpactEvent.OnClientEvent:Connect(function(...)
+        local pos = extractPos(...)
+        if pos and myPlotPos and (pos - myPlotPos).Magnitude < 250 then
+            lastAttackTime = tick()
+        end
+    end)
+end
+
+local lastLaunchConfirm = 0
+if MissileLaunchedEvent then
+    MissileLaunchedEvent.OnClientEvent:Connect(function()
+        lastLaunchConfirm = tick()
+    end)
+end
+
+local confirmedPattern = nil
+
+local function tryLaunch(targetPos, missile)
+    if not LaunchEvent then return false, "no remote" end
+    local patterns = {
+        {name="pos", fn=function() LaunchEvent:InvokeServer(targetPos) end},
+        {name="xyz", fn=function() LaunchEvent:InvokeServer(targetPos.X, targetPos.Y, targetPos.Z) end},
+        {name="m,pos", fn=function() LaunchEvent:InvokeServer(missile, targetPos) end},
+        {name="m,xyz", fn=function() LaunchEvent:InvokeServer(missile, targetPos.X, targetPos.Y, targetPos.Z) end},
+        {name="m", fn=function() LaunchEvent:InvokeServer(missile) end},
+        {name="none", fn=function() LaunchEvent:InvokeServer() end},
+    }
+
+    if confirmedPattern then
+        for _, p in ipairs(patterns) do
+            if p.name == confirmedPattern then
+                local before = tick()
+                pcall(p.fn)
+                task.wait(0.15)
+                if lastLaunchConfirm > before then return true, p.name end
+                confirmedPattern = nil
+                break
+            end
+        end
+    end
+
+    for _, p in ipairs(patterns) do
+        local before = tick()
+        pcall(p.fn)
+        task.wait(0.2)
+        if lastLaunchConfirm > before then
+            confirmedPattern = p.name
+            return true, p.name
+        end
+    end
+    return false, "all failed"
+end
+
+local function getEnemyPositions()
+    local list = {}
+    local gameFolder = workspace:FindFirstChild("Game")
+    local plots = gameFolder and gameFolder:FindFirstChild("Plots")
+    local active = plots and plots:FindFirstChild("ActivePlots")
+    if not active then return list end
     for _, plot in ipairs(active:GetChildren()) do
         local owner = plot:FindFirstChild("Owner")
         if owner and owner.Value ~= Player then
             local part = plot:FindFirstChildWhichIsA("BasePart", true)
-            if part then table.insert(targets, part.Position) end
+            if part then table.insert(list, part.Position) end
         end
     end
-    return targets
+    return list
 end
 
-local function tryLaunch(pos, missileName)
-    if not LaunchEvent then return false, 0 end
-    local patterns = {
-        function() LaunchEvent:InvokeServer(pos) end,
-        function() LaunchEvent:InvokeServer(pos.X, pos.Y, pos.Z) end,
-        function() LaunchEvent:InvokeServer(missileName, pos) end,
-        function() LaunchEvent:InvokeServer(missileName, pos.X, pos.Y, pos.Z) end,
-        function() LaunchEvent:InvokeServer(missileName) end,
-        function() LaunchEvent:InvokeServer() end,
-    }
-    for i, fn in ipairs(patterns) do
-        local ok = pcall(fn)
-        if ok then return true, i end
-    end
-    return false, 0
+local function seraphCount()
+    return tonumber(Player:GetAttribute("Missile_Seraph")) or 0
 end
 
-AutoFarm.MouseButton1Click:Connect(function()
-    Farming = not Farming
-    if Farming then
-        AutoFarm.Text = "FARM: ON"
-        AutoFarm.BackgroundColor3 = Green
-        Status.Text = "farm: running"
-        task.spawn(function()
-            while Farming do
-                local targets = getTargetPositions()
-                if #targets > 0 then
-                    local ok, pattern = tryLaunch(targets[1], SelectedMissile)
-                    if ok then
-                        Status.Text = "farm: launch pattern " .. pattern
-                    else
-                        Status.Text = "farm: no LaunchMissile or all failed"
-                        AutoFarm.BackgroundColor3 = Red
+local Defending = false
+local defendLoopActive = false
+
+Defend.MouseButton1Click:Connect(function()
+    Defending = not Defending
+    if Defending then
+        Defend.Text = "DEFEND: ON"
+        Defend.BackgroundColor3 = Green
+        Status.Text = "defending"
+        if not defendLoopActive then
+            defendLoopActive = true
+            task.spawn(function()
+                local lastRestock = 0
+                local lastPlace = 0
+                while Defending do
+                    local now = tick()
+
+                    -- restock Seraph
+                    if now - lastRestock > 0.3 then
+                        if seraphCount() < 99 then
+                            task.spawn(function()
+                                pcall(function() PurchaseEvent:InvokeServer("Seraph") end)
+                            end)
+                        end
+                        lastRestock = now
                     end
-                else
-                    Status.Text = "farm: no target"
-                end
-                local hrp = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    for _, obj in ipairs(workspace:GetDescendants()) do
-                        if obj:IsA("BasePart") then
-                            local n = obj.Name:lower()
-                            if n:find("cashdrop") or n:find("moneybag") or obj:GetAttribute("Pickup") or obj:GetAttribute("Reward") then
-                                local dist = (obj.Position - hrp.Position).Magnitude
-                                if dist < 100 and dist > 3 then
-                                    pcall(function()
-                                        local old = hrp.CFrame
-                                        hrp.CFrame = CFrame.new(obj.Position + Vector3.new(0, 3, 0))
-                                        task.wait(0.03)
-                                        hrp.CFrame = old
-                                    end)
-                                end
+
+                    -- place Seraph grid kalau stok rendah
+                    if now - lastPlace > 8 and seraphCount() < 30 then
+                        for x = 0, 90 do
+                            for y = 0, 90 do
+                                local px, py = x, y
+                                task.spawn(function()
+                                    pcall(function() PlaceEvent:InvokeServer("Seraph", px, py, 0) end)
+                                end)
                             end
                         end
+                        lastPlace = now
                     end
+
+                    -- launch kalau baru diserang
+                    local underAttack = (now - lastAttackTime) < ATTACK_TIMEOUT
+                    if underAttack then
+                        local targetPos = lastAttackPos
+                        if not targetPos then
+                            local enemies = getEnemyPositions()
+                            if #enemies > 0 then targetPos = enemies[1] end
+                        end
+                        if targetPos then
+                            local ok, pattern = tryLaunch(targetPos, "Seraph")
+                            if ok then
+                                Status.Text = "launch OK: " .. pattern
+                            else
+                                Status.Text = "launch fail: " .. tostring(pattern)
+                            end
+                        else
+                            Status.Text = "attacked, no pos"
+                        end
+                    else
+                        Status.Text = string.format("idle | Seraph:%d", seraphCount())
+                    end
+
+                    task.wait(0.3)
                 end
-                task.wait(0.5)
-            end
-            Status.Text = "farm: stopped"
-            AutoFarm.BackgroundColor3 = Gray
-        end)
+                Status.Text = "defend stopped"
+                defendLoopActive = false
+            end)
+        end
     else
-        AutoFarm.Text = "AUTO FARM"
-        AutoFarm.BackgroundColor3 = Gray
-        Status.Text = "farm: stopping"
+        Defend.Text = "AUTO DEFEND"
+        Defend.BackgroundColor3 = Gray
+        Status.Text = "stopping"
+    end
+end)
+
+-- status update tiap detik kalau lagi gak defend
+task.spawn(function()
+    while true do
+        if not Defending then
+            Status.Text = string.format("ready | Seraph:%d", seraphCount())
+        end
+        task.wait(1)
     end
 end)
 
 SetAmount(1)
-ShowGUI(false)
+ShowGUI(true)
