@@ -1,4 +1,4 @@
--- PROBE V6 — spesifik missile + plot + watch, GUI sama kayak yang work
+-- PROBE V7 — GUI DULUAN, hook di pcall setelah GUI
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player = Players.LocalPlayer
@@ -10,135 +10,9 @@ local function log(...)
     table.insert(lines, table.concat(t, " "))
 end
 
-log("========================================")
-log("PROBE V6 — Missile + Plot")
-log("========================================")
-
--- ==== 1. CARI PLOT MILIK LO ====
-log("\n[1] PLOT MILIK LO")
-local gameFolder = workspace:FindFirstChild("Game")
-local plots = gameFolder and gameFolder:FindFirstChild("Plots")
-local active = plots and plots:FindFirstChild("ActivePlots")
-local myPlot
-
-if active then
-    for _, plot in ipairs(active:GetChildren()) do
-        local owner = plot:FindFirstChild("Owner")
-        if owner then
-            log("  " .. plot.Name .. " | Owner=" .. tostring(owner.Value) .. " (" .. owner.ClassName .. ")")
-            if owner.Value == player then
-                myPlot = plot
-                log("  ^^^ INI PLOT LO")
-            end
-        else
-            log("  " .. plot.Name .. " | (no Owner)")
-        end
-    end
-end
-
-if myPlot then
-    log("\n[1a] CHILD PLOT LO")
-    for _, child in ipairs(myPlot:GetChildren()) do
-        log("  " .. child.Name .. " (" .. child.ClassName .. ")")
-    end
-
-    log("\n[1b] BUILDINGS DI PLOT LO")
-    local buildings = myPlot:FindFirstChild("Buildings")
-    if buildings then
-        for _, b in ipairs(buildings:GetChildren()) do
-            log("  " .. b.Name .. " (" .. b.ClassName .. ")")
-            for k, v in pairs(b:GetAttributes()) do
-                log("    attr " .. k .. "=" .. tostring(v))
-            end
-        end
-    else
-        log("  (no Buildings folder)")
-    end
-end
-
--- ==== 2. CARI SEMUA REMOTE MISSILE ====
-log("\n[2] SEMUA REMOTE MISSILE")
-local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
-local Missiles = Remotes and Remotes:FindFirstChild("Missiles")
-
-if Missiles then
-    for _, remote in ipairs(Missiles:GetChildren()) do
-        log("  [" .. remote.ClassName .. "] " .. remote.Name)
-    end
-else
-    log("  (no Remotes.Missiles folder)")
-end
-
--- ==== 3. HOOK REMOTE MISSILE ====
-log("\n[3] HOOK REMOTE MISSILE (pas di-invoke)")
-if Missiles then
-    for _, remote in ipairs(Missiles:GetChildren()) do
-        if remote:IsA("RemoteFunction") then
-            local old = remote.InvokeServer
-            remote.InvokeServer = function(self, ...)
-                local args = {...}
-                local s = "INVOKE " .. remote.Name
-                for i, a in ipairs(args) do
-                    s = s .. string.format("\n  [%d] %s (%s)", i, tostring(a), typeof(a))
-                    if typeof(a) == "Instance" then
-                        s = s .. " | full=" .. a:GetFullName()
-                    elseif typeof(a) == "Vector3" or typeof(a) == "CFrame" then
-                        s = s .. " | " .. tostring(a)
-                    end
-                end
-                log(s)
-                return old(self, ...)
-            end
-        elseif remote:IsA("RemoteEvent") then
-            local old = remote.FireServer
-            remote.FireServer = function(self, ...)
-                local args = {...}
-                local s = "FIRE " .. remote.Name
-                for i, a in ipairs(args) do
-                    s = s .. string.format("\n  [%d] %s (%s)", i, tostring(a), typeof(a))
-                    if typeof(a) == "Instance" then
-                        s = s .. " | full=" .. a:GetFullName()
-                    elseif typeof(a) == "Vector3" or typeof(a) == "CFrame" then
-                        s = s .. " | " .. tostring(a)
-                    end
-                end
-                log(s)
-                return old(self, ...)
-            end
-        end
-    end
-end
-
--- ==== 4. WATCH PART BARU ====
-log("\n[4] WATCH PART BARU")
-workspace.DescendantAdded:Connect(function(obj)
-    if obj:IsA("BasePart") then
-        local parentName = obj.Parent and obj.Parent.Name or "nil"
-        log("NEW: " .. obj.Name .. " | parent=" .. parentName .. " | pos=" .. tostring(obj.Position))
-    end
-end)
-
--- ==== 5. WATCH CRUISE MISSILES ====
-log("\n[5] WATCH CRUISE MISSILES")
-local cruise = workspace:FindFirstChild("CruiseMissiles")
-if cruise then
-    cruise.ChildAdded:Connect(function(obj)
-        log("CRUISE MISSILE ADDED: " .. obj.Name .. " (" .. obj.ClassName .. ")")
-    end)
-    log("  CruiseMissiles folder ada, " .. #cruise:GetChildren() .. " child")
-else
-    log("  (no CruiseMissiles folder)")
-end
-
-log("\n=== READY — lakuin aksi manual sekarang ===")
-log("1. place missile manual di silo/grid")
-log("2. launch missile manual ke target")
-log("3. beli missile manual")
-log("4. tunggu 15 detik")
-
--- ==== GUI — SAMA KAYAK PROBE PERTAMA ====
+-- ==== GUI DULU, SEBELUM APA-APUN ====
 local gui = Instance.new("ScreenGui")
-gui.Name = "ProbeV6"
+gui.Name = "ProbeV7"
 gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -154,7 +28,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, 0, 0, 30)
 title.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
-title.Text = "PROBE V6 — drag"
+title.Text = "PROBE V7 — drag"
 title.Font = Enum.Font.GothamBold
 title.TextScaled = true
 title.Parent = frame
@@ -177,7 +51,7 @@ text.TextXAlignment = Enum.TextXAlignment.Left
 text.TextYAlignment = Enum.TextYAlignment.Top
 text.Font = Enum.Font.Code
 text.TextSize = 11
-text.Text = table.concat(lines, "\n")
+text.Text = "loading..."
 text.AutomaticSize = Enum.AutomaticSize.Y
 text.Parent = scroll
 
@@ -198,14 +72,14 @@ copyBtn.MouseButton1Click:Connect(function()
         copyBtn.Text = "COPIED!"
         task.wait(1.5)
         copyBtn.Text = "COPY ALL"
-    else
-        copyBtn.Text = "NO CLIPBOARD"
     end
 end)
 
 task.spawn(function()
     while true do
-        text.Text = table.concat(lines, "\n")
+        pcall(function()
+            text.Text = table.concat(lines, "\n")
+        end)
         task.wait(1)
     end
 end)
@@ -226,4 +100,106 @@ game:GetService("UserInputService").InputChanged:Connect(function(input)
         local delta = input.Position - dragStart
         frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
     end
+end)
+
+-- ==== LOGIC — SEMUA DALAM PCALL ====
+pcall(function()
+    log("=== PROBE V7 START ===")
+    log("Player: " .. player.Name)
+
+    -- [1] plot
+    log("\n[1] PLOT")
+    local gameFolder = workspace:FindFirstChild("Game")
+    local plots = gameFolder and gameFolder:FindFirstChild("Plots")
+    local active = plots and plots:FindFirstChild("ActivePlots")
+    local myPlot
+    if active then
+        for _, plot in ipairs(active:GetChildren()) do
+            local owner = plot:FindFirstChild("Owner")
+            if owner then
+                log("  " .. plot.Name .. " | Owner=" .. tostring(owner.Value) .. " (" .. owner.ClassName .. ")")
+                if owner.Value == player then
+                    myPlot = plot
+                    log("  ^^^ MY PLOT")
+                end
+            else
+                log("  " .. plot.Name .. " | no Owner")
+            end
+        end
+    end
+
+    if myPlot then
+        log("\n[1a] CHILD PLOT")
+        for _, child in ipairs(myPlot:GetChildren()) do
+            log("  " .. child.Name .. " (" .. child.ClassName .. ")")
+        end
+        local buildings = myPlot:FindFirstChild("Buildings")
+        if buildings then
+            log("\n[1b] BUILDINGS")
+            for _, b in ipairs(buildings:GetChildren()) do
+                log("  " .. b.Name .. " (" .. b.ClassName .. ")")
+                for k, v in pairs(b:GetAttributes()) do
+                    log("    attr " .. k .. "=" .. tostring(v))
+                end
+            end
+        end
+    end
+
+    -- [2] remote missile
+    log("\n[2] REMOTE MISSILE")
+    local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local Missiles = Remotes and Remotes:FindFirstChild("Missiles")
+    if Missiles then
+        for _, remote in ipairs(Missiles:GetChildren()) do
+            log("  [" .. remote.ClassName .. "] " .. remote.Name)
+        end
+    else
+        log("  (no Missiles folder)")
+    end
+
+    -- [3] watch new
+    log("\n[3] WATCH NEW PARTS")
+    workspace.DescendantAdded:Connect(function(obj)
+        if obj:IsA("BasePart") then
+            local parentName = obj.Parent and obj.Parent.Name or "nil"
+            log("NEW: " .. obj.Name .. " | parent=" .. parentName .. " | pos=" .. tostring(obj.Position))
+        end
+    end)
+
+    -- [4] hook
+    log("\n[4] HOOK REMOTE")
+    if Missiles then
+        for _, remote in ipairs(Missiles:GetChildren()) do
+            if remote:IsA("RemoteFunction") then
+                local old = remote.InvokeServer
+                remote.InvokeServer = function(self, ...)
+                    local args = {...}
+                    local s = "INVOKE " .. remote.Name
+                    for i, a in ipairs(args) do
+                        s = s .. string.format(" [%d]=%s(%s)", i, tostring(a), typeof(a))
+                        if typeof(a) == "Instance" then
+                            s = s .. " full=" .. a:GetFullName()
+                        end
+                    end
+                    log(s)
+                    return old(self, ...)
+                end
+            elseif remote:IsA("RemoteEvent") then
+                local old = remote.FireServer
+                remote.FireServer = function(self, ...)
+                    local args = {...}
+                    local s = "FIRE " .. remote.Name
+                    for i, a in ipairs(args) do
+                        s = s .. string.format(" [%d]=%s(%s)", i, tostring(a), typeof(a))
+                        if typeof(a) == "Instance" then
+                            s = s .. " full=" .. a:GetFullName()
+                        end
+                    end
+                    log(s)
+                    return old(self, ...)
+                end
+            end
+        end
+    end
+    log("\n=== READY — lakuin aksi manual sekarang ===")
 end)
