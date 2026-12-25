@@ -3,11 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Player = Players.LocalPlayer
 
-local Remotes = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Missiles")
-local PurchaseEvent = Remotes:WaitForChild("PurchaseMissile")
-local PlaceEvent = Remotes:WaitForChild("PlaceMissile")
-local LaunchEvent = Remotes:WaitForChild("LaunchMissile")
-
+-- ==== GUI PERTAMA ====
 local GUI = Instance.new("ScreenGui")
 GUI.Name = "MissileShop"
 GUI.ResetOnSpawn = false
@@ -65,6 +61,34 @@ Title.Font = Enum.Font.GothamBold
 Title.Parent = Frame
 
 local Close = MakeButton(Frame, "X", UDim2.new(0, 23, 0, 22), UDim2.new(1, -26, 0, 2))
+
+-- ==== REMOTE: cari setelah GUI jadi, tanpa WaitForChild ====
+local Remotes = ReplicatedStorage:FindFirstChild("Remotes")
+local Missiles = Remotes and Remotes:FindFirstChild("Missiles")
+local PurchaseEvent = Missiles and Missiles:FindFirstChild("PurchaseMissile")
+local PlaceEvent = Missiles and Missiles:FindFirstChild("PlaceMissile")
+local LaunchEvent = Missiles and Missiles:FindFirstChild("LaunchMissile")
+
+local Status = Instance.new("TextLabel")
+Status.Size = UDim2.new(1, -14, 0, 20)
+Status.Position = UDim2.new(0, 7, 0, 210)
+Status.BackgroundTransparency = 1
+Status.Text = "status: idle"
+Status.TextColor3 = Color3.fromRGB(180, 180, 180)
+Status.TextSize = 10
+Status.Font = Enum.Font.Gotham
+Status.TextXAlignment = Enum.TextXAlignment.Left
+Status.Parent = Frame
+
+if not Missiles then
+    Status.Text = "Remotes.Missiles not found"
+elseif not PurchaseEvent then
+    Status.Text = "PurchaseMissile not found"
+elseif not PlaceEvent then
+    Status.Text = "PlaceMissile not found"
+else
+    Status.Text = "remotes ok"
+end
 
 -- ==== DROPDOWN DINAMIS ====
 local function getOwnedMissiles()
@@ -209,16 +233,6 @@ end)
 local Buy = MakeButton(Frame, "BUY", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 110))
 local Place = MakeButton(Frame, "AUTO PLACE", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 144))
 local AutoFarm = MakeButton(Frame, "AUTO FARM", UDim2.new(1, -14, 0, 27), UDim2.new(0, 7, 0, 178))
-local Status = Instance.new("TextLabel")
-Status.Size = UDim2.new(1, -14, 0, 20)
-Status.Position = UDim2.new(0, 7, 0, 210)
-Status.BackgroundTransparency = 1
-Status.Text = "status: idle"
-Status.TextColor3 = Color3.fromRGB(180, 180, 180)
-Status.TextSize = 10
-Status.Font = Enum.Font.Gotham
-Status.TextXAlignment = Enum.TextXAlignment.Left
-Status.Parent = Frame
 
 local function ShowGUI(show)
     Frame.Visible = show
@@ -232,6 +246,7 @@ Close.MouseButton1Click:Connect(function() ShowGUI(false) end)
 local Buying = false
 Buy.MouseButton1Click:Connect(function()
     if Buying then return end
+    if not PurchaseEvent then Status.Text = "no PurchaseMissile"; return end
     Buying = true
     local missile = SelectedMissile
     local count = Amount
@@ -253,6 +268,7 @@ end)
 local Placing = false
 Place.MouseButton1Click:Connect(function()
     if Placing then return end
+    if not PlaceEvent then Status.Text = "no PlaceMissile"; return end
     Placing = true
     local missile = SelectedMissile
     Status.Text = "placing " .. missile
@@ -271,7 +287,7 @@ Place.MouseButton1Click:Connect(function()
     end)
 end)
 
--- ==== AUTO FARM (server-side, launch missile ke target) ====
+-- ==== AUTO FARM ====
 local Farming = false
 
 local function getTargetPositions()
@@ -291,6 +307,7 @@ local function getTargetPositions()
 end
 
 local function tryLaunch(pos, missileName)
+    if not LaunchEvent then return false, 0 end
     local patterns = {
         function() LaunchEvent:InvokeServer(pos) end,
         function() LaunchEvent:InvokeServer(pos.X, pos.Y, pos.Z) end,
@@ -313,22 +330,19 @@ AutoFarm.MouseButton1Click:Connect(function()
         AutoFarm.BackgroundColor3 = Green
         Status.Text = "farm: running"
         task.spawn(function()
-            local lastPattern = 0
             while Farming do
                 local targets = getTargetPositions()
                 if #targets > 0 then
                     local ok, pattern = tryLaunch(targets[1], SelectedMissile)
                     if ok then
-                        lastPattern = pattern
                         Status.Text = "farm: launch pattern " .. pattern
                     else
-                        Status.Text = "farm: all patterns failed"
+                        Status.Text = "farm: no LaunchMissile or all failed"
                         AutoFarm.BackgroundColor3 = Red
                     end
                 else
                     Status.Text = "farm: no target"
                 end
-                -- collect cash drop kalau ada
                 local hrp = Player.Character and Player.Character:FindFirstChild("HumanoidRootPart")
                 if hrp then
                     for _, obj in ipairs(workspace:GetDescendants()) do
